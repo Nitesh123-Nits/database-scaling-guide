@@ -1,0 +1,1382 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="description" content="Complete guide to database scaling — indexing, caching, sharding, replication, and beyond. A senior engineer's field manual."/>
+<title>Database Scaling — The Complete Guide</title>
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,600;0,9..144,700;1,9..144,300&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet"/>
+
+<!-- Mermaid -->
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+
+<style>
+/* ===== THEME TOKENS ===== */
+:root {
+  --bg:        #0d0f14;
+  --bg2:       #13161e;
+  --bg3:       #1a1e28;
+  --border:    #252a38;
+  --text:      #c8d0e0;
+  --text-muted:#6b7591;
+  --text-head: #eef1f8;
+  --accent:    #4ade80;
+  --accent2:   #38bdf8;
+  --accent3:   #f59e0b;
+  --accent4:   #c084fc;
+  --accent5:   #fb7185;
+  --code-bg:   #0a0c10;
+  --nav-h:     64px;
+  --radius:    10px;
+  --transition: .25s ease;
+}
+[data-theme="light"] {
+  --bg:        #f8f9fc;
+  --bg2:       #ffffff;
+  --bg3:       #f0f2f7;
+  --border:    #dde1ec;
+  --text:      #3a4158;
+  --text-muted:#8892a8;
+  --text-head: #1a1f33;
+  --code-bg:   #1a1e28;
+}
+
+/* ===== RESET / BASE ===== */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;font-size:16px}
+body{
+  background:var(--bg);color:var(--text);
+  font-family:'DM Sans',sans-serif;
+  line-height:1.7;
+  transition:background var(--transition),color var(--transition);
+  overflow-x:hidden;
+}
+h1,h2,h3,h4{font-family:'Fraunces',Georgia,serif;color:var(--text-head);line-height:1.25}
+h2{font-size:clamp(1.6rem,3vw,2.4rem);font-weight:700}
+h3{font-size:clamp(1.1rem,2vw,1.4rem);font-weight:600}
+a{color:var(--accent2);text-decoration:none}
+code,pre{font-family:'DM Mono',monospace}
+img{max-width:100%}
+ul{list-style:none}
+
+/* ===== SCROLL PROGRESS ===== */
+#progress-bar{
+  position:fixed;top:0;left:0;height:3px;width:0%;
+  background:linear-gradient(90deg,var(--accent),var(--accent2));
+  z-index:9999;transition:width .1s linear;
+}
+
+/* ===== NAVBAR ===== */
+nav{
+  position:fixed;top:3px;left:0;right:0;height:var(--nav-h);
+  background:color-mix(in srgb,var(--bg) 80%,transparent);
+  backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;padding:0 clamp(1rem,5vw,3rem);
+  gap:1rem;z-index:100;
+  transition:background var(--transition);
+}
+.nav-brand{
+  font-family:'Fraunces',serif;font-size:1.15rem;font-weight:700;
+  color:var(--text-head);white-space:nowrap;margin-right:auto;
+}
+.nav-brand span{color:var(--accent)}
+.nav-links{display:flex;gap:1.5rem;flex-wrap:wrap}
+.nav-links a{
+  font-size:.82rem;font-weight:500;letter-spacing:.03em;
+  color:var(--text-muted);
+  transition:color var(--transition);
+}
+.nav-links a:hover{color:var(--accent)}
+
+/* theme toggle */
+.theme-toggle{
+  display:flex;align-items:center;gap:.5rem;margin-left:.5rem;
+  background:var(--bg3);border:1px solid var(--border);
+  border-radius:999px;padding:.3rem .7rem;cursor:pointer;
+  font-size:.78rem;font-weight:500;color:var(--text-muted);
+  transition:all var(--transition);
+  white-space:nowrap;
+}
+.theme-toggle:hover{border-color:var(--accent);color:var(--text-head)}
+.theme-toggle svg{width:14px;height:14px;flex-shrink:0}
+
+/* Hamburger */
+.nav-burger{display:none;flex-direction:column;gap:5px;cursor:pointer;padding:4px}
+.nav-burger span{display:block;width:22px;height:2px;background:var(--text-muted);border-radius:2px;transition:all .3s}
+
+/* ===== SECTIONS ===== */
+section{padding:clamp(3rem,8vw,6rem) clamp(1rem,5vw,3rem);max-width:1100px;margin:0 auto}
+.section-label{
+  display:inline-flex;align-items:center;gap:.5rem;
+  font-family:'DM Mono',monospace;font-size:.72rem;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--accent);
+  background:color-mix(in srgb,var(--accent) 10%,transparent);
+  border:1px solid color-mix(in srgb,var(--accent) 25%,transparent);
+  border-radius:999px;padding:.3rem .85rem;margin-bottom:1.2rem;
+}
+.section-header{margin-bottom:2.5rem}
+.section-header p{max-width:60ch;color:var(--text-muted);margin-top:.6rem;font-size:1rem}
+
+/* ===== HERO ===== */
+#hero{
+  min-height:100vh;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center;
+  padding:calc(var(--nav-h) + 2rem) 1.5rem 4rem;
+  position:relative;overflow:hidden;max-width:100%;
+}
+.hero-bg{
+  position:absolute;inset:0;z-index:0;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 0%,
+      color-mix(in srgb,var(--accent) 8%,transparent) 0%,transparent 70%),
+    radial-gradient(ellipse 60% 40% at 80% 80%,
+      color-mix(in srgb,var(--accent2) 6%,transparent) 0%,transparent 70%);
+}
+.hero-grid{
+  position:absolute;inset:0;z-index:0;
+  background-image:
+    linear-gradient(var(--border) 1px,transparent 1px),
+    linear-gradient(90deg,var(--border) 1px,transparent 1px);
+  background-size:40px 40px;
+  mask-image:radial-gradient(ellipse 70% 60% at 50% 0%,black 30%,transparent 100%);
+  opacity:.4;
+}
+.hero-content{position:relative;z-index:1;max-width:780px}
+.hero-eyebrow{
+  display:inline-flex;align-items:center;gap:.5rem;
+  font-family:'DM Mono',monospace;font-size:.72rem;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--accent2);
+  background:color-mix(in srgb,var(--accent2) 8%,transparent);
+  border:1px solid color-mix(in srgb,var(--accent2) 20%,transparent);
+  border-radius:999px;padding:.35rem 1rem;margin-bottom:1.5rem;
+}
+.hero-eyebrow::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--accent2);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.hero h1{
+  font-size:clamp(2.2rem,6vw,4.5rem);font-weight:700;
+  letter-spacing:-.02em;color:var(--text-head);
+  margin-bottom:1rem;
+}
+.hero h1 em{font-style:italic;color:var(--accent);font-weight:300}
+.hero-sub{
+  font-size:clamp(1rem,2vw,1.15rem);color:var(--text-muted);
+  max-width:52ch;margin:0 auto 2.5rem;
+}
+.btn{
+  display:inline-flex;align-items:center;gap:.5rem;
+  background:var(--accent);color:#0d0f14;
+  font-weight:600;font-size:.9rem;
+  padding:.75rem 1.75rem;border-radius:var(--radius);
+  transition:all var(--transition);
+  border:none;cursor:pointer;
+}
+.btn:hover{transform:translateY(-2px);box-shadow:0 8px 24px color-mix(in srgb,var(--accent) 30%,transparent)}
+.btn-ghost{
+  background:transparent;border:1px solid var(--border);color:var(--text-muted);
+  margin-left:.75rem;
+}
+.btn-ghost:hover{border-color:var(--accent2);color:var(--accent2)}
+.hero-stats{
+  display:flex;gap:2.5rem;justify-content:center;margin-top:3.5rem;
+  flex-wrap:wrap;
+}
+.hero-stat{text-align:center}
+.hero-stat-num{font-family:'Fraunces',serif;font-size:2rem;font-weight:700;color:var(--text-head)}
+.hero-stat-label{font-size:.75rem;color:var(--text-muted);letter-spacing:.05em;text-transform:uppercase}
+
+/* ===== CARDS ===== */
+.cards{display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.card{
+  background:var(--bg2);border:1px solid var(--border);
+  border-radius:var(--radius);padding:1.5rem;
+  transition:border-color var(--transition),transform var(--transition);
+}
+.card:hover{border-color:color-mix(in srgb,var(--accent) 40%,transparent);transform:translateY(-2px)}
+.card-icon{
+  width:40px;height:40px;border-radius:8px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:1.2rem;margin-bottom:1rem;
+}
+.card h3{margin-bottom:.5rem;font-size:1.05rem}
+.card p{font-size:.9rem;color:var(--text-muted);line-height:1.65}
+
+/* ===== CODE BLOCKS ===== */
+.code-wrap{position:relative;margin:1.25rem 0;border-radius:var(--radius);overflow:hidden}
+.code-header{
+  background:var(--bg3);border:1px solid var(--border);border-bottom:none;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:.5rem 1rem;font-family:'DM Mono',monospace;font-size:.72rem;
+  color:var(--text-muted);
+}
+.code-dots{display:flex;gap:6px}
+.code-dots span{width:10px;height:10px;border-radius:50%;background:var(--border)}
+.code-dots span:nth-child(1){background:#fb7185}
+.code-dots span:nth-child(2){background:#f59e0b}
+.code-dots span:nth-child(3){background:#4ade80}
+.copy-btn{
+  background:transparent;border:1px solid var(--border);color:var(--text-muted);
+  font-family:'DM Mono',monospace;font-size:.68rem;padding:.2rem .6rem;
+  border-radius:5px;cursor:pointer;transition:all var(--transition);
+}
+.copy-btn:hover{border-color:var(--accent);color:var(--accent)}
+.copy-btn.copied{border-color:var(--accent);color:var(--accent)}
+pre{
+  background:var(--code-bg);border:1px solid var(--border);border-top:none;
+  padding:1.25rem 1.5rem;overflow-x:auto;font-size:.82rem;line-height:1.75;
+  color:#c8d0e0;tab-size:2;
+}
+[data-theme="light"] pre{color:#c8d0e0}
+
+/* Syntax highlight classes */
+.kw{color:#c084fc}
+.str{color:#4ade80}
+.cm{color:#4b5563;font-style:italic}
+.fn{color:#38bdf8}
+.num{color:#f59e0b}
+.ann{color:#fb7185}
+
+/* ===== ACCORDION ===== */
+.accordion{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin-bottom:.75rem}
+.acc-trigger{
+  width:100%;background:var(--bg2);border:none;color:var(--text-head);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:1rem 1.25rem;font-family:'DM Sans',sans-serif;font-size:.95rem;font-weight:600;
+  cursor:pointer;transition:background var(--transition);
+}
+.acc-trigger:hover{background:var(--bg3)}
+.acc-arrow{transition:transform .3s;color:var(--text-muted);font-size:.8rem}
+.accordion.open .acc-arrow{transform:rotate(180deg)}
+.acc-body{
+  max-height:0;overflow:hidden;transition:max-height .4s ease;
+  background:var(--bg2);border-top:0 solid var(--border);
+}
+.accordion.open .acc-body{max-height:1000px;border-top-width:1px}
+.acc-body-inner{padding:1.25rem}
+
+/* ===== DIAGRAM / MERMAID ===== */
+.diagram-box{
+  background:var(--bg2);border:1px solid var(--border);
+  border-radius:var(--radius);padding:1.5rem;
+  overflow-x:auto;margin:1.5rem 0;
+}
+.diagram-box .mermaid{display:flex;justify-content:center}
+
+/* ===== FLOW DIAGRAM (custom CSS) ===== */
+.flow{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:1.25rem 0;font-size:.82rem}
+.flow-node{
+  background:var(--bg3);border:1px solid var(--border);
+  border-radius:8px;padding:.45rem .9rem;font-family:'DM Mono',monospace;
+  white-space:nowrap;
+}
+.flow-node.hit{border-color:var(--accent);color:var(--accent)}
+.flow-node.miss{border-color:var(--accent5);color:var(--accent5)}
+.flow-node.primary{border-color:var(--accent2);color:var(--accent2)}
+.flow-arrow{color:var(--text-muted);font-size:.9rem}
+
+/* ===== COMPARISON TABLE ===== */
+.comp-table{width:100%;border-collapse:collapse;font-size:.88rem;margin:1.25rem 0}
+.comp-table th,.comp-table td{padding:.75rem 1rem;border:1px solid var(--border);text-align:left}
+.comp-table th{background:var(--bg3);color:var(--text-head);font-weight:600;font-family:'DM Mono',monospace;font-size:.78rem;letter-spacing:.04em}
+.comp-table tr:nth-child(even) td{background:color-mix(in srgb,var(--bg3) 50%,transparent)}
+.comp-table td:first-child{color:var(--text-head);font-weight:500}
+
+/* ===== TIMELINE ===== */
+.timeline{position:relative;padding-left:2rem;margin-top:2rem}
+.timeline::before{content:'';position:absolute;left:.5rem;top:.5rem;bottom:.5rem;width:2px;background:linear-gradient(to bottom,var(--accent),var(--accent2),var(--accent4))}
+.tl-step{position:relative;margin-bottom:2rem}
+.tl-dot{
+  position:absolute;left:-2rem;top:.35rem;
+  width:16px;height:16px;border-radius:50%;
+  border:2px solid var(--accent2);background:var(--bg);
+  display:flex;align-items:center;justify-content:center;
+}
+.tl-dot span{width:6px;height:6px;border-radius:50%;background:var(--accent2)}
+.tl-step:nth-child(1) .tl-dot{border-color:var(--accent);} .tl-step:nth-child(1) .tl-dot span{background:var(--accent)}
+.tl-step:nth-child(3) .tl-dot{border-color:var(--accent3);} .tl-step:nth-child(3) .tl-dot span{background:var(--accent3)}
+.tl-step:nth-child(4) .tl-dot{border-color:var(--accent4);} .tl-step:nth-child(4) .tl-dot span{background:var(--accent4)}
+.tl-step:nth-child(5) .tl-dot{border-color:var(--accent5);} .tl-step:nth-child(5) .tl-dot span{background:var(--accent5)}
+.tl-label{font-family:'DM Mono',monospace;font-size:.72rem;color:var(--accent2);letter-spacing:.05em;text-transform:uppercase;margin-bottom:.2rem}
+.tl-step:nth-child(1) .tl-label{color:var(--accent)}
+.tl-step:nth-child(3) .tl-label{color:var(--accent3)}
+.tl-step:nth-child(4) .tl-label{color:var(--accent4)}
+.tl-step:nth-child(5) .tl-label{color:var(--accent5)}
+.tl-title{font-family:'Fraunces',serif;font-size:1.15rem;font-weight:600;color:var(--text-head);margin-bottom:.35rem}
+.tl-desc{font-size:.88rem;color:var(--text-muted)}
+
+/* ===== PRO/CON LISTS ===== */
+.pro-con{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:1rem 0}
+.pro-con > div{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:1rem}
+.pro-con h4{font-size:.78rem;font-family:'DM Mono',monospace;letter-spacing:.06em;text-transform:uppercase;margin-bottom:.75rem}
+.pro-con .pro h4{color:var(--accent)}
+.pro-con .con h4{color:var(--accent5)}
+.pro-con li{font-size:.85rem;color:var(--text-muted);padding:.25rem 0;display:flex;gap:.5rem}
+.pro-con li::before{flex-shrink:0}
+.pro li::before{content:'✓';color:var(--accent)}
+.con li::before{content:'✗';color:var(--accent5)}
+
+/* ===== METRIC CARDS ===== */
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1rem;margin:1.5rem 0}
+.metric{
+  background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);
+  padding:1.25rem;text-align:center;
+}
+.metric-val{font-family:'Fraunces',serif;font-size:2rem;font-weight:700}
+.metric-key{font-size:.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-top:.25rem}
+
+/* ===== BADGE ===== */
+.badge{
+  display:inline-block;font-family:'DM Mono',monospace;font-size:.68rem;
+  letter-spacing:.06em;text-transform:uppercase;padding:.2rem .55rem;
+  border-radius:4px;border:1px solid;
+}
+.badge-green{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 30%,transparent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.badge-blue{color:var(--accent2);border-color:color-mix(in srgb,var(--accent2) 30%,transparent);background:color-mix(in srgb,var(--accent2) 8%,transparent)}
+.badge-amber{color:var(--accent3);border-color:color-mix(in srgb,var(--accent3) 30%,transparent);background:color-mix(in srgb,var(--accent3) 8%,transparent)}
+.badge-purple{color:var(--accent4);border-color:color-mix(in srgb,var(--accent4) 30%,transparent);background:color-mix(in srgb,var(--accent4) 8%,transparent)}
+.badge-rose{color:var(--accent5);border-color:color-mix(in srgb,var(--accent5) 30%,transparent);background:color-mix(in srgb,var(--accent5) 8%,transparent)}
+
+/* ===== DIVIDER ===== */
+.sec-divider{
+  height:1px;background:linear-gradient(90deg,transparent,var(--border),transparent);
+  max-width:1100px;margin:0 auto;
+}
+
+/* ===== CALL-OUT ===== */
+.callout{
+  border-left:3px solid var(--accent3);background:color-mix(in srgb,var(--accent3) 6%,transparent);
+  border-radius:0 var(--radius) var(--radius) 0;padding:1rem 1.25rem;margin:1.25rem 0;
+  font-size:.9rem;
+}
+.callout strong{color:var(--accent3)}
+
+/* ===== INFO-GRID ===== */
+.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin:1rem 0}
+
+/* ===== FOOTER ===== */
+footer{
+  border-top:1px solid var(--border);
+  text-align:center;padding:2.5rem 1rem;
+  font-size:.8rem;color:var(--text-muted);
+}
+footer strong{color:var(--text-head)}
+
+/* ===== RESPONSIVE ===== */
+@media(max-width:768px){
+  .nav-links{display:none;flex-direction:column;
+    position:fixed;top:var(--nav-h);left:0;right:0;
+    background:var(--bg2);border-bottom:1px solid var(--border);
+    padding:1rem 1.5rem 1.5rem;gap:1rem;z-index:99;
+  }
+  .nav-links.open{display:flex}
+  .nav-burger{display:flex}
+  .pro-con{grid-template-columns:1fr}
+  .info-grid{grid-template-columns:1fr}
+  .hero-stats{gap:1.5rem}
+}
+@media(max-width:500px){
+  .flow{flex-direction:column;align-items:flex-start}
+}
+
+/* ===== MERMAID THEMING ===== */
+.mermaid svg{max-width:100%;height:auto}
+</style>
+</head>
+<body>
+
+<!-- Scroll Progress -->
+<div id="progress-bar"></div>
+
+<!-- NAVBAR -->
+<nav id="navbar">
+  <span class="nav-brand">db<span>.</span>guide</span>
+
+  <div class="nav-links" id="navLinks">
+    <a href="#query">Indexing</a>
+    <a href="#caching">Caching</a>
+    <a href="#pooling">Pooling</a>
+    <a href="#arch">Architecture</a>
+    <a href="#replication">Replication</a>
+    <a href="#sharding">Sharding</a>
+    <a href="#async">Async</a>
+    <a href="#nosql">NoSQL</a>
+    <a href="#monitoring">Monitoring</a>
+    <a href="#roadmap">Roadmap</a>
+  </div>
+
+  <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+    <span id="themeLabel">Light</span>
+  </button>
+
+  <div class="nav-burger" id="navBurger" aria-label="Menu">
+    <span></span><span></span><span></span>
+  </div>
+</nav>
+
+<!-- ░░░░ HERO ░░░░ -->
+<section id="hero" style="max-width:100%">
+  <div class="hero-bg"></div>
+  <div class="hero-grid"></div>
+  <div class="hero-content">
+    <div class="hero-eyebrow">System Design Field Manual</div>
+    <h1>Complete Guide to<br/><em>Database Scaling</em></h1>
+    <p class="hero-sub">From a single Postgres instance to a globally distributed, highly-available data layer — every technique you need, explained clearly.</p>
+    <div>
+      <a href="#query" class="btn">Start Learning ↓</a>
+      <a href="#roadmap" class="btn btn-ghost">View Roadmap</a>
+    </div>
+    <div class="hero-stats">
+      <div class="hero-stat"><div class="hero-stat-num">10</div><div class="hero-stat-label">Core Topics</div></div>
+      <div class="hero-stat"><div class="hero-stat-num">30+</div><div class="hero-stat-label">Concepts</div></div>
+      <div class="hero-stat"><div class="hero-stat-num">15+</div><div class="hero-stat-label">Code Snippets</div></div>
+      <div class="hero-stat"><div class="hero-stat-num">∞</div><div class="hero-stat-label">Scale</div></div>
+    </div>
+  </div>
+</section>
+
+<div class="sec-divider"></div>
+
+<!-- ░░░░ 1. QUERY OPTIMIZATION ░░░░ -->
+<section id="query">
+  <div class="section-header">
+    <div class="section-label">01 — Query Optimization</div>
+    <h2>Write Queries That Scale</h2>
+    <p>Before reaching for hardware or topology changes, exhaust every query-level optimization. Indexes and query planning are often a 100× free speedup.</p>
+  </div>
+
+  <div class="cards" style="margin-bottom:2rem">
+    <div class="card">
+      <div class="card-icon" style="background:color-mix(in srgb,var(--accent) 12%,transparent)">🌲</div>
+      <h3>B-Tree Index</h3>
+      <p>Default index type. A balanced tree of sorted values. Efficient for equality (<code>=</code>), range (<code>&gt;</code>, <code>BETWEEN</code>), and <code>ORDER BY</code>. O(log n) lookups.</p>
+    </div>
+    <div class="card">
+      <div class="card-icon" style="background:color-mix(in srgb,var(--accent2) 12%,transparent)">🔗</div>
+      <h3>Composite Index</h3>
+      <p>Index on multiple columns <code>(a, b, c)</code>. Follows <strong>leftmost prefix rule</strong> — effective for queries on <code>(a)</code>, <code>(a,b)</code>, or <code>(a,b,c)</code> but NOT <code>(b,c)</code> alone.</p>
+    </div>
+    <div class="card">
+      <div class="card-icon" style="background:color-mix(in srgb,var(--accent3) 12%,transparent)">🎯</div>
+      <h3>Covering Index</h3>
+      <p>An index that contains all columns required by a query. The engine can satisfy the query entirely from the index — no heap fetch needed. Maximum I/O reduction.</p>
+    </div>
+    <div class="card">
+      <div class="card-icon" style="background:color-mix(in srgb,var(--accent5) 12%,transparent)">🔁</div>
+      <h3>Avoid N+1 Problem</h3>
+      <p>1 query to fetch N rows, then N more queries for related data = N+1 round trips. Use <code>JOIN</code>, <code>IN</code>, or eager loading (<code>@EntityGraph</code> in JPA) instead.</p>
+    </div>
+  </div>
+
+  <!-- B-Tree diagram -->
+  <div class="diagram-box">
+    <div class="mermaid">
+graph TD
+  R["Root: 40"]:::root
+  L1["10 | 25"]:::inner
+  L2["40 | 55"]:::inner
+  L3["1–9"]:::leaf
+  L4["10–24"]:::leaf
+  L5["25–39"]:::leaf
+  L6["40–54"]:::leaf
+  L7["55–99"]:::leaf
+  R --> L1
+  R --> L2
+  L1 --> L3
+  L1 --> L4
+  L1 --> L5
+  L2 --> L6
+  L2 --> L7
+classDef root fill:#1a2a1a,stroke:#4ade80,color:#4ade80
+classDef inner fill:#13161e,stroke:#38bdf8,color:#c8d0e0
+classDef leaf fill:#0d0f14,stroke:#252a38,color:#6b7591
+    </div>
+    <p style="text-align:center;font-size:.78rem;color:var(--text-muted);margin-top:.75rem">B-Tree structure — O(log n) traversal from root to leaf page</p>
+  </div>
+
+  <!-- Code snippets -->
+  <h3 style="margin:2rem 0 1rem">SQL Examples</h3>
+
+  <div class="code-wrap">
+    <div class="code-header">
+      <div class="code-dots"><span></span><span></span><span></span></div>
+      <span>Composite + Covering Index</span>
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+    </div>
+    <pre><code><span class="cm">-- Composite index: (user_id, created_at)</span>
+<span class="cm">-- Covers queries filtering by user, ordered by date</span>
+<span class="kw">CREATE INDEX</span> idx_orders_user_date
+  <span class="kw">ON</span> orders (user_id, created_at DESC);
+
+<span class="cm">-- Covering index: include 'status' so no heap fetch</span>
+<span class="kw">CREATE INDEX</span> idx_orders_covering
+  <span class="kw">ON</span> orders (user_id, created_at DESC)
+  <span class="kw">INCLUDE</span> (status, total_amount);
+
+<span class="cm">-- Query satisfied 100% from index — zero table rows read</span>
+<span class="kw">SELECT</span> status, total_amount
+<span class="kw">FROM</span>   orders
+<span class="kw">WHERE</span>  user_id = <span class="num">42</span>
+  <span class="kw">AND</span>  created_at > <span class="str">'2024-01-01'</span>
+<span class="kw">ORDER BY</span> created_at <span class="kw">DESC</span>
+<span class="kw">LIMIT</span>  <span class="num">20</span>;</code></pre>
+  </div>
+
+  <div class="code-wrap">
+    <div class="code-header">
+      <div class="code-dots"><span></span><span></span><span></span></div>
+      <span>N+1 Problem — Bad vs Good (JPA)</span>
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+    </div>
+    <pre><code><span class="cm">// ❌ N+1: 1 query for users + N queries for orders</span>
+List&lt;User&gt; users = userRepo.<span class="fn">findAll</span>();
+users.<span class="fn">forEach</span>(u -&gt; u.<span class="fn">getOrders</span>().<span class="fn">size</span>());
+
+<span class="cm">// ✅ One query with JOIN FETCH</span>
+<span class="ann">@Query</span>(<span class="str">"SELECT u FROM User u JOIN FETCH u.orders"</span>)
+List&lt;User&gt; <span class="fn">findAllWithOrders</span>();
+
+<span class="cm">// ✅ Or use @EntityGraph</span>
+<span class="ann">@EntityGraph</span>(attributePaths = {<span class="str">"orders"</span>})
+List&lt;User&gt; <span class="fn">findAll</span>();</code></pre>
+  </div>
+
+  <div class="callout"><strong>⚡ Pro Tip:</strong> Run <code>EXPLAIN ANALYZE</code> on every slow query. Look for "Seq Scan" on large tables — that's your index opportunity. Cost over 10,000 is generally a red flag.</div>
+</section>
+
+<div class="sec-divider"></div>
+
+<!-- ░░░░ 2. CACHING ░░░░ -->
+<section id="caching">
+  <div class="section-header">
+    <div class="section-label">02 — Caching Layer</div>
+    <h2>Serve Fast, Hit Less</h2>
+    <p>A well-tuned cache can absorb 90%+ of read traffic before it reaches the database. Redis and Memcached are the industry standards.</p>
+  </div>
+
+  <!-- Cache hit/miss flow -->
+  <h3 style="margin-bottom:1rem">Cache Hit vs Miss Flow</h3>
+  <div class="diagram-box">
+    <div class="mermaid">
+sequenceDiagram
+  participant C as Client
+  participant A as App Server
+  participant R as Redis Cache
+  participant D as PostgreSQL
+
+  Note over C,D: Cache HIT (fast path)
+  C->>A: GET /product/42
+  A->>R: GET product:42
+  R-->>A: ✅ HIT — JSON payload
+  A-->>C: 200 OK (cached)
+
+  Note over C,D: Cache MISS (slow path)
+  C->>A: GET /product/99
+  A->>R: GET product:99
+  R-->>A: ❌ MISS
+  A->>D: SELECT * FROM products WHERE id=99
+  D-->>A: row data
+  A->>R: SET product:99 EX 3600
+  A-->>C: 200 OK (from DB)
+    </div>
+  </div>
+
+  <div class="info-grid" style="margin-top:1.5rem">
+    <div>
+      <h3 style="margin-bottom:1rem">Cache Strategies</h3>
+      <div class="accordion open">
+        <button class="acc-trigger" onclick="toggleAcc(this)">
+          <span>Cache-Aside (Lazy Loading)</span>
+          <span class="acc-arrow">▼</span>
+        </button>
+        <div class="acc-body">
+          <div class="acc-body-inner">
+            <p style="font-size:.88rem;color:var(--text-muted)">App checks cache first. On miss, loads from DB and populates cache. Most common pattern. <strong>Con:</strong> Cold start means initial misses. <span class="badge badge-green">Recommended Default</span></p>
+          </div>
+        </div>
+      </div>
+      <div class="accordion">
+        <button class="acc-trigger" onclick="toggleAcc(this)">
+          <span>Write-Through</span>
+          <span class="acc-arrow">▼</span>
+        </button>
+        <div class="acc-body">
+          <div class="acc-body-inner">
+            <p style="font-size:.88rem;color:var(--text-muted)">Every write goes to both cache and DB synchronously. Cache always warm. <strong>Con:</strong> Write latency doubles; cache stores data that may never be read.</p>
+          </div>
+        </div>
+      </div>
+      <div class="accordion">
+        <button class="acc-trigger" onclick="toggleAcc(this)">
+          <span>Write-Behind (Async)</span>
+          <span class="acc-arrow">▼</span>
+        </button>
+        <div class="acc-body">
+          <div class="acc-body-inner">
+            <p style="font-size:.88rem;color:var(--text-muted)">Write to cache immediately, flush to DB asynchronously. Lowest write latency. <strong>Con:</strong> Risk of data loss if cache crashes before flush. <span class="badge badge-amber">Complex</span></p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h3 style="margin-bottom:1rem">Redis vs Memcached</h3>
+      <table class="comp-table">
+        <thead><tr><th>Feature</th><th>Redis</th><th>Memcached</th></tr></thead>
+        <tbody>
+          <tr><td>Data Structures</td><td>String, Hash, List, Set, Sorted Set, Stream</td><td>String only</td></tr>
+          <tr><td>Persistence</td><td>RDB + AOF</td><td>None</td></tr>
+          <tr><td>Clustering</td><td>Built-in</td><td>Client-side</td></tr>
+          <tr><td>Pub/Sub</td><td>✅</td><td>❌</td></tr>
+          <tr><td>Best For</td><td>Feature-rich caching, leaderboards, sessions</td><td>Simple high-throughput cache</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="code-wrap" style="margin-top:1.5rem">
+    <div class="code-header">
+      <div class="code-dots"><span></span><span></span><span></span></div>
+      <span>Spring Boot — Cache-Aside with Redis</span>
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+    </div>
+    <pre><code><span class="ann">@Service</span>
+<span class="kw">public class</span> ProductService {
+
+    <span class="ann">@Autowired</span> <span class="kw">private</span> ProductRepository repo;
+    <span class="ann">@Autowired</span> <span class="kw">private</span> RedisTemplate&lt;String, Product&gt; redis;
+
+    <span class="kw">private static final</span> Duration TTL = Duration.<span class="fn">ofHours</span>(<span class="num">1</span>);
+
+    <span class="kw">public</span> Product <span class="fn">getProduct</span>(<span class="kw">long</span> id) {
+        String key = <span class="str">"product:"</span> + id;
+
+        <span class="cm">// 1. Check cache</span>
+        Product cached = redis.opsForValue().<span class="fn">get</span>(key);
+        <span class="kw">if</span> (cached != <span class="kw">null</span>) <span class="kw">return</span> cached;  <span class="cm">// CACHE HIT</span>
+
+        <span class="cm">// 2. Cache miss — query DB</span>
+        Product p = repo.<span class="fn">findById</span>(id)
+                       .<span class="fn">orElseThrow</span>(EntityNotFoundException::<span class="kw">new</span>);
+
+        <span class="cm">// 3. Populate cache with TTL</span>
+        redis.opsForValue().<span class="fn">set</span>(key, p, TTL);
+        <span class="kw">return</span> p;
+    }
+
+    <span class="ann">@CacheEvict</span>(value = <span class="str">"products"</span>, key = <span class="str">"#id"</span>)
+    <span class="kw">public void</span> <span class="fn">updateProduct</span>(<span class="kw">long</span> id, ProductDto dto) {
+        <span class="cm">// Evict cache on write — cache-aside pattern</span>
+        repo.<span class="fn">save</span>(mapper.<span class="fn">toEntity</span>(dto));
+    }
+}</code></pre>
+  </div>
+</section>
+
+<div class="sec-divider"></div>
+
+<!-- ░░░░ 3. CONNECTION POOLING ░░░░ -->
+<section id="pooling">
+  <div class="section-header">
+    <div class="section-label">03 — Connection Pooling</div>
+    <h2>Stop Wasting Connections</h2>
+    <p>Opening a DB connection is expensive (~50ms). Connection pools maintain a warm pool so threads borrow and return connections without the TCP handshake overhead.</p>
+  </div>
+
+  <div class="diagram-box">
+    <div class="mermaid">
+graph LR
+  subgraph App["Application (multiple threads)"]
+    T1["Thread 1"]
+    T2["Thread 2"]
+    T3["Thread 3"]
+    T4["Thread 4 (waiting)"]
+  end
+  subgraph Pool["HikariCP Pool (max=10)"]
+    C1["Conn 1 🟢"]
+    C2["Conn 2 🟢"]
+    C3["Conn 3 🟢"]
+    C4["Conn 4 ⚫ (idle)"]
+    C5["..."]
+  end
+  DB[(PostgreSQL)]
+  T1 <--> C1
+  T2 <--> C2
+  T3 <--> C3
+  T4 -.->|waiting| C4
+  C1 <--> DB
+  C2 <--> DB
+  C3 <--> DB
+  C4 <--> DB
+    </div>
+  </div>
+
+  <div class="cards" style="margin-top:1.5rem">
+    <div class="card">
+      <div class="card-icon" style="background:color-mix(in srgb,var(--accent) 12%,transparent)">⚡</div>
+      <h3>HikariCP (Java)</h3>
+      <p>Industry benchmark — fastest JVM connection pool. "Zero-overhead" design. Default in Spring Boot since 2.x. Configure via <code>spring.datasource.hikari.*</code>.</p>
+    </div>
+    <div class="card">
+      <div class="card-icon" style="background:color-mix(in srgb,var(--accent2) 12%,transparent)">🐘</div>
+      <h3>PgBouncer</h3>
+      <p>Sidecar proxy for PostgreSQL. Supports <em>transaction pooling</em> — the pool is managed server-side, allowing thousands of clients with only tens of real connections.</p>
+    </div>
+    <div class="card">
+      <div class="card-icon" style="background:color-mix(in srgb,var(--accent3) 12%,transparent)">🎛️</div>
+      <h3>Pool Sizing Formula</h3>
+      <p>A common rule: <code>pool_size = (CPU cores × 2) + disk spindles</code>. For most OLTP workloads: 10–20 connections per app server is sufficient.</p>
+    </div>
+  </div>
+
+  <div class="code-wrap" style="margin-top:1.5rem">
+    <div class="code-header">
+      <div class="code-dots"><span></span><span></span><span></span></div>
+      <span>application.yml — HikariCP Tuning</span>
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+    </div>
+    <pre><code>spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/mydb
+    hikari:
+      maximum-pool-size: <span class="num">20</span>        <span class="cm"># max connections to DB</span>
+      minimum-idle: <span class="num">5</span>             <span class="cm"># keep 5 warm</span>
+      connection-timeout: <span class="num">30000</span>    <span class="cm"># 30s max wait for borrow</span>
+      idle-timeout: <span class="num">600000</span>        <span class="cm"># evict idle after 10min</span>
+      max-lifetime: <span class="num">1800000</span>       <span class="cm"># recycle after 30min</span>
+      keepalive-time: <span class="num">60000</span>       <span class="cm"># heartbeat ping every 60s</span>
+      leak-detection-threshold: <span class="num">5000</span> <span class="cm"># warn if held >5s</span></code></pre>
+  </div>
+</section>
+
+<div class="sec-divider"></div>
+
+<!-- ░░░░ 4. DB ARCHITECTURE ░░░░ -->
+<section id="arch">
+  <div class="section-header">
+    <div class="section-label">04 — Database Architecture</div>
+    <h2>Primary–Replica Setup</h2>
+    <p>Separate read and write paths to distribute load and increase availability. The primary handles all writes; replicas serve reads.</p>
+  </div>
+
+  <div class="diagram-box">
+    <div class="mermaid">
+graph TD
+  App["🖥️ Application Server"]
+  LB["Load Balancer / Router"]
+  P["Primary DB<br/>📝 Writes Only"]
+  R1["Replica 1<br/>📖 Reads"]
+  R2["Replica 2<br/>📖 Reads"]
+  R3["Replica 3<br/>📖 Reads (async)"]
+  App -->|"INSERT / UPDATE / DELETE"| P
+  App -->|"SELECT"| LB
+  LB --> R1
+  LB --> R2
+  LB --> R3
+  P -->|"WAL stream"| R1
+  P -->|"WAL stream"| R2
+  P -.->|"async replication"| R3
+    </div>
+  </div>
+
+  <div class="info-grid" style="margin-top:1.5rem">
+    <div>
+      <h3 style="margin-bottom:1rem">Read / Write Routing (Spring)</h3>
+      <div class="code-wrap">
+        <div class="code-header">
+          <div class="code-dots"><span></span><span></span><span></span></div>
+          <span>@Transactional readOnly routing</span>
+          <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+        </div>
+        <pre><code><span class="cm">// Writes → Primary</span>
+<span class="ann">@Transactional</span>
+<span class="kw">public void</span> <span class="fn">createOrder</span>(Order o) {
+    orderRepo.<span class="fn">save</span>(o);
+}
+
+<span class="cm">// Reads → Replica</span>
+<span class="ann">@Transactional</span>(readOnly = <span class="kw">true</span>)
+<span class="kw">public</span> List&lt;Order&gt; <span class="fn">getOrders</span>(<span class="kw">long</span> userId) {
+    <span class="kw">return</span> orderRepo.<span class="fn">findByUser</span>(userId);
+}</code></pre>
+      </div>
+    </div>
+    <div>
+      <h3 style="margin-bottom:1rem">Replication Modes</h3>
+      <table class="comp-table">
+        <thead><tr><th>Mode</th><th>Latency</th><th>Durability</th></tr></thead>
+        <tbody>
+          <tr><td>Synchronous</td><td>Higher</td><td>No data loss</td></tr>
+          <tr><td>Asynchronous</td><td>Lower</td><td>Possible lag</td></tr>
+          <tr><td>Semi-sync</td><td>Medium</td><td>At-least-one replica acked</td></tr>
+        </tbody>
+      </table>
+      <p style="font-size:.82rem;color:var(--text-muted);margin-top:.75rem">PostgreSQL uses <strong>WAL (Write-Ahead Log)</strong> streaming for replication. MySQL uses binlog-based replication.</p>
+    </div>
+  </div>
+</section>
+
+<div class="sec-divider"></div>
+
+<!-- ░░░░ 5. REPLICATION ░░░░ -->
+<section id="replication">
+  <div class="section-header">
+    <div class="section-label">05 — Replication</div>
+    <h2>Master → Replica Mechanics</h2>
+    <p>Understanding what happens under the hood when data is replicated helps you reason about consistency, lag, and failover.</p>
+  </div>
+
+  <div class="diagram-box">
+    <div class="mermaid">
+sequenceDiagram
+  participant W as Writer
+  participant M as Primary (Master)
+  participant R1 as Replica 1 (sync)
+  participant R2 as Replica 2 (async)
+
+  W->>M: COMMIT transaction
+  M->>M: Write to WAL
+  M->>R1: Stream WAL record
+  R1-->>M: ACK (sync — primary waits)
+  M-->>W: ✅ Commit confirmed
+  M-)R2: Stream WAL record (async)
+  Note over R2: May lag seconds behind
+    </div>
+  </div>
+
+  <div class="pro-con" style="margin-top:1.5rem">
+    <div class="pro">
+      <h4>Pros</h4>
+      <ul>
+        <li>Horizontal read scaling</li>
+        <li>High availability / failover</li>
+        <li>Geo-distribution of reads</li>
+        <li>Analytics isolation (no OLAP on primary)</li>
+      </ul>
+    </div>
+    <div class="con">
+      <h4>Cons</h4>
+      <ul>
+        <li>Eventual consistency on async replicas</li>
+        <li>Replication lag can cause stale reads</li>
+        <li>Failover promotes replica — risk of split-brain</li>
+        <li>Still single write point (bottleneck for heavy writes)</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="callout" style="margin-top:1rem"><strong>⚠️ Replication Lag:</strong> If your app writes and then immediately reads the same data, route that read to the primary or implement "read-your-own-writes" consistency by tagging sessions with a replication position.</div>
+</section>
+
+<div class="sec-divider"></div>
+
+<!-- ░░░░ 6. SHARDING ░░░░ -->
+<section id="sharding">
+  <div class="section-header">
+    <div class="section-label">06 — Partitioning &amp; Sharding</div>
+    <h2>Split the Data, Not Just the Load</h2>
+    <p>When a single machine can no longer hold all the data or handle all the writes, you must physically distribute the dataset across multiple nodes.</p>
+  </div>
+
+  <div class="cards" style="margin-bottom:2rem">
+    <div class="card">
+      <span class="badge badge-blue" style="margin-bottom:.75rem">Vertical Partitioning</span>
+      <h3>Split by Column</h3>
+      <p>Move infrequently accessed or large columns (e.g., <code>user.bio</code>, <code>product.description</code>) to a separate table or service. Reduces row width → more rows fit per page.</p>
+    </div>
+    <div class="card">
+      <span class="badge badge-green" style="margin-bottom:.75rem">Horizontal Partitioning</span>
+      <h3>Split by Row</h3>
+      <p>Each partition holds a subset of rows. Same schema across partitions. Used for time-series (partition by month), regional data (partition by country), etc.</p>
+    </div>
+    <div class="card">
+      <span class="badge badge-purple" style="margin-bottom:.75rem">Sharding</span>
+      <h3>Distributed Partitioning</h3>
+      <p>Horizontal partitioning <em>across separate DB nodes</em>. Each shard is a full independent DB. Application routes queries to the correct shard via a shard key.</p>
+    </div>
+  </div>
+
+  <div class="diagram-box">
+    <div class="mermaid">
+graph LR
+  App["🖥️ App / Shard Router"]
+  S0["Shard 0<br/>user_id % 3 = 0"]
+  S1["Shard 1<br/>user_id % 3 = 1"]
+  S2["Shard 2<br/>user_id % 3 = 2"]
+  App -->|"user_id=99 → 99%3=0"| S0
+  App -->|"user_id=100 → 100%3=1"| S1
+  App -->|"user_id=101 → 101%3=2"| S2
+    </div>
+    <p style="text-align:center;font-size:.78rem;color:var(--text-muted);margin-top:.75rem">Hash-based sharding — deterministic routing, even distribution</p>
+  </div>
+
+  <h3 style="margin:1.5rem 0 1rem">Sharding Strategies Compared</h3>
+  <table class="comp-table">
+    <thead><tr><th>Strategy</th><th>How</th><th>Pros</th><th>Cons</th></tr></thead>
+    <tbody>
+      <tr><td>Hash-based</td><td><code>shard = hash(key) % N</code></td><td>Even distribution</td><td>Range queries hit all shards; resharding is hard</td></tr>
+      <tr><td>Range-based</td><td><code>shard = key range bucket</code></td><td>Efficient range scans</td><td>Hot shard risk if data is not uniform</td></tr>
+      <tr><td>Directory-based</td><td>Lookup table maps key → shard</td><td>Flexible remapping</td><td>Lookup table becomes a bottleneck / SPOF</td></tr>
+      <tr><td>Consistent Hashing</td><td>Virtual ring, nodes claim ranges</td><td>Minimal resharding on node add/remove</td><td>Implementation complexity</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout"><strong>⚠️ Sharding Pitfalls:</strong> Cross-shard JOINs, distributed transactions, and rebalancing are genuinely hard. Exhaust replication, caching, and read replicas first. Adopt sharding only when writes are the bottleneck.</div>
+</section>
+
+<div class="sec-divider"></div>
+
+<!-- ░░░░ 7. ASYNC PROCESSING ░░░░ -->
+<section id="async">
+  <div class="section-header">
+    <div class="section-label">07 — Asynchronous Processing</div>
+    <h2>Decouple Work From the Request Path</h2>
+    <p>Offload slow, non-critical operations to background workers via a message queue. This dramatically reduces p99 latency and protects the DB from write spikes.</p>
+  </div>
+
+  <div class="diagram-box">
+    <div class="mermaid">
+graph LR
+  Client["📱 Client"]
+  API["API Server"]
+  Q["📨 Kafka / RabbitMQ<br/>(Message Queue)"]
+  W1["Worker 1"]
+  W2["Worker 2"]
+  W3["Worker 3"]
+  DB[(Database)]
+  Email["📧 Email Service"]
+  Analytics["📊 Analytics"]
+
+  Client -->|"POST /order"| API
+  API -->|"✅ 202 Accepted"| Client
+  API -->|"publish order.created"| Q
+  Q --> W1
+  Q --> W2
+  Q --> W3
+  W1 -->|"INSERT"| DB
+  W2 --> Email
+  W3 --> Analytics
+    </div>
+  </div>
+
+  <div class="cards" style="margin-top:1.5rem">
+    <div class="card">
+      <div class="card-icon" style="background:color-mix(in srgb,var(--accent4) 12%,transparent)">🌊</div>
+      <h3>Apache Kafka</h3>
+      <p>Distributed commit log. Retains messages for days/weeks. Multiple consumer groups each replay independently. Best for high-throughput event streaming and audit trails.</p>
+    </div>
+    <div class="card">
+      <div class="card-icon" style="background:color-mix(in srgb,var(--accent3) 12%,transparent)">🐰</div>
+      <h3>RabbitMQ</h3>
+      <p>Traditional message broker with AMQP. Rich routing via exchanges and queues. Best for task queues, RPC patterns, and when you need per-message acknowledgment.</p>
+    </div>
+    <div class="card">
+      <div class="card-icon" style="background:color-mix(in srgb,var(--accent2) 12%,transparent)">🔄</div>
+      <h3>Real-World Uses</h3>
+      <p>Email after signup, resize uploaded images, process payments asynchronously, fan-out notifications, CDC (Change Data Capture) for cache invalidation.</p>
+    </div>
+  </div>
+
+  <div class="code-wrap" style="margin-top:1.5rem">
+    <div class="code-header">
+      <div class="code-dots"><span></span><span></span><span></span></div>
+      <span>Spring Boot — Kafka Producer + Consumer</span>
+      <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+    </div>
+    <pre><code><span class="cm">// Producer — publish event after order created</span>
+<span class="ann">@Service</span>
+<span class="kw">public class</span> OrderService {
+    <span class="ann">@Autowired</span> <span class="kw">private</span> KafkaTemplate&lt;String, OrderEvent&gt; kafka;
+
+    <span class="kw">public</span> Order <span class="fn">createOrder</span>(OrderDto dto) {
+        Order saved = orderRepo.<span class="fn">save</span>(mapper.<span class="fn">toEntity</span>(dto));
+        kafka.<span class="fn">send</span>(<span class="str">"order.created"</span>, saved.getId().toString(),
+              <span class="kw">new</span> <span class="fn">OrderEvent</span>(saved));
+        <span class="kw">return</span> saved;    <span class="cm">// Return immediately, don't wait</span>
+    }
+}
+
+<span class="cm">// Consumer — process asynchronously</span>
+<span class="ann">@Component</span>
+<span class="kw">public class</span> EmailWorker {
+    <span class="ann">@KafkaListener</span>(topics = <span class="str">"order.created"</span>, groupId = <span class="str">"email-workers"</span>)
+    <span class="kw">public void</span> <span class="fn">onOrder</span>(OrderEvent event) {
+        emailService.<span class="fn">sendConfirmation</span>(event.getUserEmail());
+    }
+}</code></pre>
+  </div>
+</section>
+
+<div class="sec-divider"></div>
+
+<!-- ░░░░ 8. NOSQL & SEARCH ░░░░ -->
+<section id="nosql">
+  <div class="section-header">
+    <div class="section-label">08 — NoSQL &amp; Search Systems</div>
+    <h2>Right Tool for the Right Job</h2>
+    <p>Relational DBs are not always the answer. Document stores, wide-column stores, and search engines each shine for specific workloads.</p>
+  </div>
+
+  <div class="cards" style="margin-bottom:2rem">
+    <div class="card">
+      <span class="badge badge-green" style="margin-bottom:.75rem">Document Store</span>
+      <h3>MongoDB / DynamoDB</h3>
+      <p>Schema-flexible JSON documents. Great for: catalogs, user profiles, content with variable fields, rapid iteration. DynamoDB offers single-digit ms at any scale.</p>
+    </div>
+    <div class="card">
+      <span class="badge badge-blue" style="margin-bottom:.75rem">Wide-Column</span>
+      <h3>Apache Cassandra</h3>
+      <p>Distributed, AP (eventually consistent). Designed for time-series, IoT, activity feeds. Writes are extremely fast. Queries must be designed around known access patterns.</p>
+    </div>
+    <div class="card">
+      <span class="badge badge-purple" style="margin-bottom:.75rem">Search Engine</span>
+      <h3>Elasticsearch / OpenSearch</h3>
+      <p>Inverted index for full-text search. Also excellent for log aggregation (ELK stack), analytics, and faceted filtering. Not a primary DB — sync from Postgres via CDC.</p>
+    </div>
+    <div class="card">
+      <span class="badge badge-amber" style="margin-bottom:.75rem">Graph DB</span>
+      <h3>Neo4j</h3>
+      <p>Native graph storage and traversal. Ideal for social networks, fraud detection, recommendation engines where relationship queries would be O(n⁶) JOINs in SQL.</p>
+    </div>
+  </div>
+
+  <h3 style="margin-bottom:1rem">When to Choose NoSQL</h3>
+  <div class="accordion open">
+    <button class="acc-trigger" onclick="toggleAcc(this)">
+      <span>Scale beyond a single relational DB</span>
+      <span class="acc-arrow">▼</span>
+    </button>
+    <div class="acc-body">
+      <div class="acc-body-inner">
+        <p style="font-size:.88rem;color:var(--text-muted)">When you need to shard across hundreds of nodes and ACID guarantees are not required — e.g., DynamoDB for Amazon's shopping cart, Cassandra for Netflix's viewing history (trillions of events).</p>
+      </div>
+    </div>
+  </div>
+  <div class="accordion">
+    <button class="acc-trigger" onclick="toggleAcc(this)">
+      <span>Flexible or evolving schema</span>
+      <span class="acc-arrow">▼</span>
+    </button>
+    <div class="acc-body">
+      <div class="acc-body-inner">
+        <p style="font-size:.88rem;color:var(--text-muted)">When each document or record may have different fields — e.g., a product catalog where a TV has 30 attributes and a book has 10 different ones.</p>
+      </div>
+    </div>
+  </div>
+  <div class="accordion">
+    <button class="acc-trigger" onclick="toggleAcc(this)">
+      <span>Ultra-low latency key lookups</span>
+      <span class="acc-arrow">▼</span>
+    </button>
+    <div class="acc-body">
+      <div class="acc-body-inner">
+        <p style="font-size:.88rem;color:var(--text-muted)">Redis or DynamoDB for session storage, rate limiting counters, feature flags — all O(1) operations that relational DBs cannot match at scale.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="diagram-box" style="margin-top:1.5rem">
+    <div class="mermaid">
+graph LR
+  Postgres["PostgreSQL<br/>(source of truth)"]
+  CDC["Debezium CDC<br/>(change capture)"]
+  ES["Elasticsearch<br/>(full-text search)"]
+  API["Search API"]
+  Kafka2["Kafka"]
+
+  Postgres -->|"WAL"| CDC
+  CDC --> Kafka2
+  Kafka2 --> ES
+  API -->|"user search query"| ES
+    </div>
+    <p style="text-align:center;font-size:.78rem;color:var(--text-muted);margin-top:.75rem">CDC pattern: Postgres stays the source of truth; Elasticsearch is kept in sync via change events</p>
+  </div>
+</section>
+
+<div class="sec-divider"></div>
+
+<!-- ░░░░ 9. MONITORING ░░░░ -->
+<section id="monitoring">
+  <div class="section-header">
+    <div class="section-label">09 — Performance Monitoring</div>
+    <h2>You Can't Scale What You Don't Measure</h2>
+    <p>Observability is the foundation of scaling decisions. Instrument early, alert on thresholds, and correlate metrics before incidents occur.</p>
+  </div>
+
+  <div class="metrics">
+    <div class="metric"><div class="metric-val" style="color:var(--accent)">QPS</div><div class="metric-key">Queries/Second</div></div>
+    <div class="metric"><div class="metric-val" style="color:var(--accent2)">p99</div><div class="metric-key">Tail Latency</div></div>
+    <div class="metric"><div class="metric-val" style="color:var(--accent3)">Lag</div><div class="metric-key">Replica Lag</div></div>
+    <div class="metric"><div class="metric-val" style="color:var(--accent4)">Hit%</div><div class="metric-key">Cache Hit Rate</div></div>
+    <div class="metric"><div class="metric-val" style="color:var(--accent5)">CPU</div><div class="metric-key">DB CPU Usage</div></div>
+  </div>
+
+  <div class="info-grid" style="margin-top:1.5rem">
+    <div>
+      <h3 style="margin-bottom:1rem">Slow Query Logging</h3>
+      <div class="code-wrap">
+        <div class="code-header">
+          <div class="code-dots"><span></span><span></span><span></span></div>
+          <span>PostgreSQL — Slow Query Config</span>
+          <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+        </div>
+        <pre><code><span class="cm">-- postgresql.conf</span>
+log_min_duration_statement = <span class="num">500</span>  <span class="cm">-- log queries > 500ms</span>
+log_statement = <span class="str">'none'</span>          <span class="cm">-- don't log everything</span>
+auto_explain.log_min_duration = <span class="num">1000</span>
+auto_explain.log_analyze = <span class="kw">true</span>
+
+<span class="cm">-- Find top slow queries (pg_stat_statements)</span>
+<span class="kw">SELECT</span> query,
+       calls,
+       mean_exec_time::int <span class="kw">AS</span> avg_ms,
+       total_exec_time::int <span class="kw">AS</span> total_ms
+<span class="kw">FROM</span>   pg_stat_statements
+<span class="kw">ORDER BY</span> mean_exec_time <span class="kw">DESC</span>
+<span class="kw">LIMIT</span>  <span class="num">10</span>;</code></pre>
+      </div>
+    </div>
+    <div>
+      <h3 style="margin-bottom:1rem">Alerting Thresholds</h3>
+      <table class="comp-table">
+        <thead><tr><th>Metric</th><th>Warn</th><th>Critical</th></tr></thead>
+        <tbody>
+          <tr><td>Query latency (p99)</td><td>&gt; 200ms</td><td>&gt; 1s</td></tr>
+          <tr><td>Cache hit rate</td><td>&lt; 90%</td><td>&lt; 80%</td></tr>
+          <tr><td>Connection pool usage</td><td>&gt; 80%</td><td>&gt; 95%</td></tr>
+          <tr><td>Replication lag</td><td>&gt; 5s</td><td>&gt; 30s</td></tr>
+          <tr><td>DB CPU</td><td>&gt; 70%</td><td>&gt; 90%</td></tr>
+          <tr><td>Disk I/O wait</td><td>&gt; 20%</td><td>&gt; 50%</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="cards" style="margin-top:1.5rem">
+    <div class="card">
+      <div class="card-icon" style="background:color-mix(in srgb,var(--accent) 12%,transparent)">📈</div>
+      <h3>Prometheus + Grafana</h3>
+      <p>Use <code>postgres_exporter</code> or <code>redis_exporter</code> to scrape metrics. Visualize on Grafana dashboards. Set alert rules in Alertmanager.</p>
+    </div>
+    <div class="card">
+      <div class="card-icon" style="background:color-mix(in srgb,var(--accent2) 12%,transparent)">🔍</div>
+      <h3>Distributed Tracing</h3>
+      <p>Use OpenTelemetry + Jaeger or Datadog APM to trace a request across services. Identify which DB query is the bottleneck in a microservices call chain.</p>
+    </div>
+    <div class="card">
+      <div class="card-icon" style="background:color-mix(in srgb,var(--accent3) 12%,transparent)">📋</div>
+      <h3>Database-Specific Tools</h3>
+      <p><strong>pgBadger</strong> for PostgreSQL log analysis. <strong>Percona Monitoring</strong> for MySQL. <strong>RedisInsight</strong> for Redis. <strong>Datadog Database Monitoring</strong> for query-level APM.</p>
+    </div>
+  </div>
+</section>
+
+<div class="sec-divider"></div>
+
+<!-- ░░░░ 10. ROADMAP ░░░░ -->
+<section id="roadmap">
+  <div class="section-header">
+    <div class="section-label">10 — Scaling Roadmap</div>
+    <h2>The Evolution of a Production DB</h2>
+    <p>Don't over-engineer from day one. Follow the scaling ladder — each step solves a specific bottleneck.</p>
+  </div>
+
+  <div class="timeline">
+    <div class="tl-step">
+      <div class="tl-dot"><span></span></div>
+      <div class="tl-label">Step 1 — Day 0</div>
+      <div class="tl-title">Single Database</div>
+      <div class="tl-desc">One PostgreSQL instance. Simple. Works for 99% of startups. Optimize your schema, write clean queries, set up backups. Don't prematurely scale.</div>
+    </div>
+
+    <div class="tl-step">
+      <div class="tl-dot"><span></span></div>
+      <div class="tl-label">Step 2 — Slow Queries Emerge</div>
+      <div class="tl-title">Add Indexes &amp; Query Tuning</div>
+      <div class="tl-desc">Enable slow query logging. Add B-Tree, composite, and covering indexes. Eliminate N+1 queries. Run EXPLAIN ANALYZE. This can 10–100× query speed for free.</div>
+    </div>
+
+    <div class="tl-step">
+      <div class="tl-dot"><span></span></div>
+      <div class="tl-label">Step 3 — DB CPU Hits 60%+</div>
+      <div class="tl-title">Introduce a Caching Layer</div>
+      <div class="tl-desc">Add Redis in front of the DB. Cache read-heavy entities (user profiles, product pages, sessions). A good cache hit rate of 95% means 20× fewer DB queries.</div>
+    </div>
+
+    <div class="tl-step">
+      <div class="tl-dot"><span></span></div>
+      <div class="tl-label">Step 4 — Read Traffic Dominates</div>
+      <div class="tl-title">Read Replicas</div>
+      <div class="tl-desc">Add 2–3 read replicas. Route all SELECT queries to replicas. Primary handles only writes. Scales read throughput linearly with replica count.</div>
+    </div>
+
+    <div class="tl-step">
+      <div class="tl-dot"><span></span></div>
+      <div class="tl-label">Step 5 — Writes Are the Bottleneck</div>
+      <div class="tl-title">Sharding</div>
+      <div class="tl-desc">Horizontally partition data across N shards. Each shard is an independent DB with its own primary and replicas. Route writes by shard key. This is the final frontier — only when truly needed.</div>
+    </div>
+  </div>
+
+  <div class="diagram-box" style="margin-top:2.5rem">
+    <div class="mermaid">
+graph LR
+  S1["1️⃣ Single DB"]:::step
+  S2["2️⃣ Indexing"]:::step
+  S3["3️⃣ Caching\nRedis"]:::step
+  S4["4️⃣ Read Replicas"]:::step
+  S5["5️⃣ Sharding"]:::step
+  S1 -->|"slow queries"| S2
+  S2 -->|"DB CPU high"| S3
+  S3 -->|"read traffic"| S4
+  S4 -->|"write bottleneck"| S5
+classDef step fill:#13161e,stroke:#4ade80,color:#c8d0e0
+    </div>
+  </div>
+
+  <div class="cards" style="margin-top:2rem">
+    <div class="card" style="border-color:color-mix(in srgb,var(--accent) 30%,transparent)">
+      <div class="card-icon" style="background:color-mix(in srgb,var(--accent) 12%,transparent)">🎓</div>
+      <h3>Key Takeaway #1</h3>
+      <p>Measure before optimizing. Every scaling decision should be backed by data — latency percentiles, throughput numbers, bottleneck evidence. Intuition is no substitute for <code>EXPLAIN ANALYZE</code>.</p>
+    </div>
+    <div class="card" style="border-color:color-mix(in srgb,var(--accent2) 30%,transparent)">
+      <div class="card-icon" style="background:color-mix(in srgb,var(--accent2) 12%,transparent)">🏗️</div>
+      <h3>Key Takeaway #2</h3>
+      <p>Complexity compounds. Sharding, distributed transactions, and cache invalidation are genuinely hard engineering problems. Each step up the ladder adds operational burden.</p>
+    </div>
+    <div class="card" style="border-color:color-mix(in srgb,var(--accent3) 30%,transparent)">
+      <div class="card-icon" style="background:color-mix(in srgb,var(--accent3) 12%,transparent)">⚖️</div>
+      <h3>Key Takeaway #3</h3>
+      <p>CAP theorem is always in play. Distributed systems can guarantee only two of: Consistency, Availability, Partition Tolerance. Know your system's trade-offs explicitly.</p>
+    </div>
+  </div>
+</section>
+
+<div class="sec-divider"></div>
+
+<!-- FOOTER -->
+<footer>
+  <p style="margin-bottom:.4rem">
+    <strong>Database Scaling — Complete Guide</strong>
+  </p>
+  <p>Built for senior engineering interviews and production system design. All diagrams rendered with Mermaid.js.</p>
+  <p style="margin-top:.75rem;font-size:.72rem">Topics: Indexing · Caching · Connection Pooling · Replication · Sharding · Async Queues · NoSQL · Monitoring</p>
+</footer>
+
+<!-- ===== SCRIPTS ===== -->
+<script>
+/* --- Mermaid init --- */
+const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
+
+mermaid.initialize({
+  startOnLoad: true,
+  theme: 'dark',
+  themeVariables: {
+    darkMode: true,
+    background: '#13161e',
+    primaryColor: '#1a2a1a',
+    primaryTextColor: '#c8d0e0',
+    primaryBorderColor: '#4ade80',
+    lineColor: '#38bdf8',
+    secondaryColor: '#13161e',
+    tertiaryColor: '#252a38',
+    edgeLabelBackground: '#13161e',
+    clusterBkg: '#1a1e28',
+    titleColor: '#eef1f8',
+    nodeBorder: '#252a38',
+    mainBkg: '#13161e',
+    noteTextColor: '#c8d0e0',
+    noteBorderColor: '#252a38',
+    noteBkgColor: '#1a1e28',
+    actorBkg: '#13161e',
+    actorBorder: '#38bdf8',
+    actorTextColor: '#c8d0e0',
+    actorLineColor: '#252a38',
+    signalColor: '#c8d0e0',
+    signalTextColor: '#c8d0e0',
+    labelBoxBkgColor: '#1a1e28',
+    labelBoxBorderColor: '#252a38',
+    labelTextColor: '#c8d0e0',
+    loopTextColor: '#c8d0e0',
+    activationBorderColor: '#4ade80',
+    activationBkgColor: '#1a2a1a',
+    sequenceNumberColor: '#0d0f14',
+  }
+});
+
+/* --- Scroll Progress --- */
+const bar = document.getElementById('progress-bar');
+window.addEventListener('scroll', () => {
+  const total = document.body.scrollHeight - window.innerHeight;
+  bar.style.width = (window.scrollY / total * 100) + '%';
+}, { passive: true });
+
+/* --- Theme Toggle --- */
+const root = document.documentElement;
+const toggle = document.getElementById('themeToggle');
+const label = document.getElementById('themeLabel');
+
+const saved = localStorage.getItem('theme') || 'dark';
+root.setAttribute('data-theme', saved);
+label.textContent = saved === 'dark' ? 'Light' : 'Dark';
+
+toggle.addEventListener('click', () => {
+  const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  root.setAttribute('data-theme', next);
+  label.textContent = next === 'dark' ? 'Light' : 'Dark';
+  localStorage.setItem('theme', next);
+});
+
+/* --- Mobile Nav --- */
+const burger = document.getElementById('navBurger');
+const navLinks = document.getElementById('navLinks');
+burger.addEventListener('click', () => navLinks.classList.toggle('open'));
+navLinks.querySelectorAll('a').forEach(a => a.addEventListener('click', () => navLinks.classList.remove('open')));
+
+/* --- Accordion --- */
+function toggleAcc(btn) {
+  const acc = btn.closest('.accordion');
+  const wasOpen = acc.classList.contains('open');
+  // Allow multiple open — just toggle this one
+  acc.classList.toggle('open', !wasOpen);
+}
+
+/* --- Copy to Clipboard --- */
+function copyCode(btn) {
+  const pre = btn.closest('.code-wrap').querySelector('pre');
+  const text = pre.innerText;
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = '✓ Copied';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 2000);
+  }).catch(() => {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy');
+    document.body.removeChild(ta);
+    btn.textContent = '✓ Copied'; btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 2000);
+  });
+}
+
+/* --- Smooth active nav link --- */
+const sections = document.querySelectorAll('section[id]');
+const navAs = document.querySelectorAll('.nav-links a');
+const obs = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      navAs.forEach(a => {
+        a.style.color = a.getAttribute('href') === '#' + e.target.id
+          ? 'var(--accent)' : '';
+      });
+    }
+  });
+}, { rootMargin: '-40% 0px -55% 0px' });
+sections.forEach(s => obs.observe(s));
+</script>
+</body>
+</html>
